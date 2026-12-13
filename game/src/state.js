@@ -1,7 +1,7 @@
 // Battle state: spawning a map, initiative turn order, round upkeep
 // (shrine, barbed seams), win and lose checks, and the campaign ledger.
 import { mulberry32 } from './config.js';
-import { ENEMIES, HEROES, MAPS, RANKS } from './data.js';
+import { ENEMIES, HEROES, MAPS, RANKS, objectivesFor } from './data.js';
 import { terrainAt } from './grid.js';
 import { removeFromSeams } from './threads.js';
 
@@ -20,18 +20,31 @@ export function makeFoe(kindId, x, y, rank = 0) {
   const def = ENEMIES.find((e) => e.id === kindId);
   const hp = def.hp + rank * 3;
   return { uid: uid++, id: kindId + '-' + uid, kind: kindId, name: def.name + ' ' + RANKS[rank],
-    cls: def.name, team: 'foe', shape: def.shape, color: '#c94f4f', x, y, hp, maxHp: hp,
+    cls: def.name, team: 'foe', shape: def.shape, color: def.color, x, y, hp, maxHp: hp,
     move: def.move, range: def.range, dmg: def.dmg + Math.floor(rank / 2), speed: def.speed,
     armor: def.armor, rank, note: def.note, intent: null, telegraph: null, dead: false };
 }
-export function newBattle(mapIdx, seed = 7, relics = [], mode = 'campaign', wave = 1) {
+// Objective rotation: campaign passes the map clear count, skirmish the
+// seed, endless the wave. objectiveIdx picks Rout, Hold or Seam Kills.
+export function objectiveIndexFor(mode, seed, wave, clears = 0, mapIdx = 0) {
+  if (mode === 'skirmish') return Math.abs(seed) % 3;
+  if (mode === 'endless') return (wave - 1) % 3;
+  // Shrine Hold opens on HOLD, the Matriarch map on ROUT, replays rotate.
+  return ((mapIdx % 6 === 2 ? 1 : 0) + clears) % 3;
+}
+export function newBattle(mapIdx, seed = 7, relics = [], mode = 'campaign', wave = 1, objectiveIdx = null) {
   const map = MAPS[mapIdx % MAPS.length];
   const rank = mode === 'endless' ? Math.min(3, wave - 1) : Math.min(3, Math.floor(mapIdx / 2));
   const heroes = HEROES.map((def, i) => makeHero(def, 1 + (i % 2), 1 + i, relics));
   const foes = map.foes.map(([kind, x, y]) => makeFoe(kind, x, y, kind === 'matriarch' ? 0 : rank));
+  const objIdx = ((objectiveIdx ?? objectiveIndexFor(mode, seed, wave, 0, mapIdx)) % 3 + 3) % 3;
+  const obj = objectivesFor(map)[objIdx];
   const state = {
-    screen: 'battle', mode, wave, mapIdx, mapName: map.name, objective: map.objective,
-    holdNeeded: map.hold || 0, holdRounds: 0, boss: !!map.boss, rows: map.rows,
+    screen: 'battle', mode, wave, mapIdx, mapName: map.name, objective: obj.text,
+    objectiveKind: obj.kind, objectiveLabel: obj.label, objectiveIdx: objIdx,
+    objectiveTarget: obj.target, objectiveLimit: obj.limit,
+    holdTile: map.holdTile, holdNeeded: obj.kind === 'hold' ? obj.target : 0,
+    holdRounds: 0, boss: !!map.boss, rows: map.rows,
     units: [...heroes, ...foes], seams: {}, relics: [...relics], seed,
     rng: mulberry32(seed * 1000 + mapIdx * 37 + wave), round: 1, order: [], turnIdx: 0,
     phase: 'move', mode2: 'strike', hover: null, preview: null, pullRows: null,
@@ -40,7 +53,8 @@ export function newBattle(mapIdx, seed = 7, relics = [], mode = 'campaign', wave
       seamDamage: 0, pullDamage: 0, severs: 0, rounds: 1 },
   };
   startRound(state);
-  log(state, map.name + ': ' + map.objective + '. Stitch 3 foes, hit one, all three bleed.');
+  log(state, map.name + ' [' + obj.label + ']: ' + obj.text +
+    ' by round ' + obj.limit + '. Stitch 3 foes, hit one, all three bleed.');
   return state;
 }
 export function log(state, line) {
@@ -86,14 +100,29 @@ export function activeUnit(state) {
   }
   return null;
 }
+export function objectiveProgress(state) {
+  if (state.objectiveKind === 'hold') return state.holdRounds + '/' + state.objectiveTarget + ' rounds held';
+  if (state.objectiveKind === 'seam') return state.stats.seamKills + '/' + state.objectiveTarget + ' seam kills';
+  if (state.boss) {
+    const boss = state.units.find((u) => u.kind === 'matriarch');
+    return 'Matriarch HP ' + Math.max(0, boss ? boss.hp : 0) + '/' + (boss ? boss.maxHp : 0);
+  }
+  return alive(state, 'foe').length + ' foes left';
+}
 export function checkEnd(state) {
   if (state.over) return state.over;
   const heroes = alive(state, 'hero');
   const foes = alive(state, 'foe');
+  const won = state.objectiveKind === 'hold'
+    ? state.holdRounds >= state.objectiveTarget
+    : state.objectiveKind === 'seam'
+      ? state.stats.seamKills >= state.objectiveTarget
+      : state.boss
+        ? !foes.some((f) => f.kind === 'matriarch')
+        : !foes.length;
   if (!heroes.length) state.over = 'defeat';
-  else if (state.boss && !foes.some((f) => f.kind === 'matriarch')) state.over = 'victory';
-  else if (!foes.length) state.over = state.mode === 'endless' ? 'wave' : 'victory';
-  else if (state.holdNeeded && state.holdRounds >= state.holdNeeded) state.over = 'victory';
+  else if (won) state.over = state.mode === 'endless' ? 'wave' : 'victory';
+  else if (state.round > state.objectiveLimit) state.over = 'defeat';
   if (state.over) state.screen = state.over === 'wave' ? 'battle' : 'end';
   return state.over;
 }
@@ -101,9 +130,10 @@ export function endTurn(state) {
   state.preview = null; state.pullRows = null; state.phase = 'move'; state.mode2 = 'strike';
   state.turnIdx++;
   if (!activeUnit(state)) {
-    if (state.holdNeeded && alive(state, 'hero').some((h) => state.rows[h.y][h.x] === 's')) {
+    if (state.holdNeeded && alive(state, 'hero').some((h) =>
+      (h.x === state.holdTile[0] && h.y === state.holdTile[1]) || state.rows[h.y][h.x] === 's')) {
       state.holdRounds++;
-      log(state, 'Shrine held ' + state.holdRounds + '/' + state.holdNeeded + ' rounds.');
+      log(state, 'Anchor held ' + state.holdRounds + '/' + state.holdNeeded + ' rounds.');
     }
     state.round++;
     startRound(state);
@@ -114,6 +144,7 @@ export function endTurn(state) {
 export function campaignLedger(state) {
   const s = state.stats;
   return [
+    ['Objective', state.objectiveLabel + ' ' + objectiveProgress(state)],
     ['Rounds', s.rounds], ['Stitches sewn', s.stitches], ['Kills', s.kills],
     ['Kills through a seam', s.seamKills], ['Kills by pull', s.pullKills],
     ['Seam damage carried', s.seamDamage], ['Pull damage', s.pullDamage],

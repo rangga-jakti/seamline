@@ -2,9 +2,9 @@
 // knots, move and range overlays that never hide the board, turn order strip,
 // intent icons, damage preview panel, campaign map and victory ledger.
 import { BOARD_X, BOARD_Y, COLS, H, LEFT_W, PALETTE, RIGHT_X, ROWS, TILE, W, tileCenter } from './config.js';
-import { COUNTS, ENEMIES, HEROES, MAPS, RELICS, TERRAIN } from './data.js';
+import { COUNTS, ENEMIES, HEROES, MAPS, RELICS, TERRAIN, objectivesFor } from './data.js';
 import { effectiveRange, manhattan, moveRange, rangeTiles, terrainAt } from './grid.js';
-import { activeUnit, alive, campaignLedger } from './state.js';
+import { activeUnit, alive, campaignLedger, objectiveProgress } from './state.js';
 import { maxSeam, previewSeamDamage, seamOf, seamOwnerOf } from './threads.js';
 
 const P = PALETTE;
@@ -33,7 +33,7 @@ function wrap(ctx, str, x, y, width, size = 12, color = P.dim, lh = 15) {
 export function drawUnitShape(ctx, unit, px, py, scale = 1) {
   const s = 17 * scale;
   ctx.save(); ctx.translate(px, py);
-  ctx.fillStyle = unit.team === 'hero' ? unit.color : '#d96a5a';
+  ctx.fillStyle = unit.color;
   ctx.strokeStyle = '#0b0e18'; ctx.lineWidth = 2;
   const poly = (pts) => {
     ctx.beginPath();
@@ -51,21 +51,44 @@ export function drawUnitShape(ctx, unit, px, py, scale = 1) {
       ctx.beginPath(); ctx.arc(-0.1 * s, 0, 0.4 * s, 0, 7); ctx.fill(); ctx.stroke(); break;
     case 'mender': poly([[-0.3, -1], [0.3, -1], [0.3, -0.3], [1, -0.3], [1, 0.3], [0.3, 0.3],
       [0.3, 1], [-0.3, 1], [-0.3, 0.3], [-1, 0.3], [-1, -0.3], [-0.3, -0.3]]); break;
-    case 'brute': poly([[-0.95, -0.6], [-0.4, -1.05], [0.4, -1.05], [0.95, -0.6], [0.8, 0.85], [-0.8, 0.85]]); break;
-    case 'spitter': poly([[0, -1.1], [0.8, 0.75], [-0.8, 0.75]]);
-      ctx.fillStyle = '#8fe388'; ctx.beginPath(); ctx.arc(0, -0.25 * s, 0.3 * s, 0, 7); ctx.fill(); break;
+    case 'husk': poly([[-0.75, 0.9], [-0.85, -0.2], [-0.35, -0.95], [0.45, -0.8], [0.8, 0.1], [0.65, 0.9]]);
+      ctx.fillStyle = '#0b0e18'; ctx.beginPath(); ctx.arc(-0.25 * s, -0.35 * s, 0.14 * s, 0, 7);
+      ctx.arc(0.3 * s, -0.3 * s, 0.14 * s, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#0b0e18'; ctx.lineWidth = 3 * scale;
+      ctx.beginPath(); ctx.moveTo(-0.3 * s, 0.35 * s); ctx.lineTo(0.35 * s, 0.3 * s); ctx.stroke(); break;
+    case 'brute': poly([[-1.05, 0.9], [-1.0, -0.45], [-0.45, -1.0], [0.45, -1.0], [1.0, -0.45], [1.05, 0.9]]);
+      ctx.strokeStyle = '#f2ead8'; ctx.lineWidth = 4 * scale;
+      ctx.beginPath(); ctx.moveTo(-0.95 * s, -0.7 * s); ctx.lineTo(-1.3 * s, -1.25 * s);
+      ctx.moveTo(0.95 * s, -0.7 * s); ctx.lineTo(1.3 * s, -1.25 * s); ctx.stroke(); break;
+    case 'spitter': ctx.beginPath(); ctx.arc(0, 0.25 * s, 0.85 * s, 0, 7); ctx.fill(); ctx.stroke();
+      poly([[-0.22, -0.35], [0, -1.35], [0.22, -0.35]]);
+      ctx.fillStyle = '#d8ffb0'; ctx.beginPath(); ctx.arc(0, 0.2 * s, 0.38 * s, 0, 7); ctx.fill(); break;
     case 'shear':
       ctx.strokeStyle = '#e8ecf7'; ctx.lineWidth = 5 * scale;
       ctx.beginPath(); ctx.moveTo(-0.85 * s, -1.05 * s); ctx.lineTo(0.7 * s, 0.75 * s);
       ctx.moveTo(0.85 * s, -1.05 * s); ctx.lineTo(-0.7 * s, 0.75 * s); ctx.stroke();
       ctx.fillStyle = '#ffd23d'; ctx.beginPath(); ctx.arc(0, -0.15 * s, 0.3 * s, 0, 7); ctx.fill(); ctx.stroke(); break;
-    case 'lancer': poly([[0, -0.7], [0.62, 0.85], [-0.62, 0.85]]);
-      ctx.strokeStyle = '#e8ecf7'; ctx.lineWidth = 4 * scale;
-      ctx.beginPath(); ctx.moveTo(0.35 * s, 0.8 * s); ctx.lineTo(0.95 * s, -1.35 * s); ctx.stroke(); break;
-    case 'warden': poly([[-0.8, -0.95], [0.8, -0.95], [0.8, 0.25], [0, 1.1], [-0.8, 0.25]]); break;
-    case 'skitter': poly([[0, -0.75], [0.95, 0.55], [0.25, 0.35], [-0.25, 0.35], [-0.95, 0.55]]); break;
-    case 'matriarch': poly([[-0.9, 0.9], [-0.9, -0.35], [-0.45, 0.05], [0, -1.15], [0.45, 0.05], [0.9, -0.35], [0.9, 0.9]]);
-      ctx.fillStyle = '#ffd23d'; ctx.beginPath(); ctx.arc(0, -0.5 * s, 0.24 * s, 0, 7); ctx.fill(); break;
+    case 'lancer': poly([[0, -0.55], [0.45, 0.95], [-0.45, 0.95]]);
+      ctx.strokeStyle = '#e8ecf7'; ctx.lineWidth = 5 * scale;
+      ctx.beginPath(); ctx.moveTo(0.3 * s, 0.95 * s); ctx.lineTo(1.05 * s, -1.45 * s); ctx.stroke();
+      ctx.fillStyle = '#e8ecf7'; poly([[1.05, -1.45], [0.72, -1.05], [1.18, -0.95]]); break;
+    case 'warden': poly([[-0.9, -1.0], [0.9, -1.0], [0.9, 0.3], [0, 1.2], [-0.9, 0.3]]);
+      ctx.strokeStyle = '#e8ecf7'; ctx.lineWidth = 3 * scale;
+      ctx.beginPath(); ctx.moveTo(0, -0.95 * s); ctx.lineTo(0, 0.85 * s);
+      ctx.moveTo(-0.85 * s, -0.25 * s); ctx.lineTo(0.85 * s, -0.25 * s); ctx.stroke(); break;
+    case 'skitter': poly([[0, -0.45], [1.15, 0.35], [0.45, 0.55], [-0.45, 0.55], [-1.15, 0.35]]);
+      ctx.strokeStyle = unit.color; ctx.lineWidth = 4 * scale;
+      ctx.beginPath();
+      for (const dx of [-0.8, -0.35, 0.35, 0.8]) {
+        ctx.moveTo(dx * s, 0.5 * s); ctx.lineTo(dx * 1.35 * s, 1.05 * s);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#0b0e18'; ctx.beginPath(); ctx.arc(0, -0.05 * s, 0.16 * s, 0, 7); ctx.fill(); break;
+    case 'matriarch': poly([[-1.05, 1.0], [-1.05, -0.3], [-0.62, 0.25], [-0.35, -1.3], [0, -0.35],
+      [0.35, -1.3], [0.62, 0.25], [1.05, -0.3], [1.05, 1.0]]);
+      ctx.fillStyle = '#ffd23d'; ctx.beginPath(); ctx.arc(0, -0.55 * s, 0.3 * s, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#0b0e18'; ctx.beginPath(); ctx.arc(-0.35 * s, 0.35 * s, 0.13 * s, 0, 7);
+      ctx.arc(0.35 * s, 0.35 * s, 0.13 * s, 0, 7); ctx.fill(); break;
     default: poly([[-0.7, -0.8], [0.7, -0.8], [0.7, 0.8], [-0.7, 0.8]]);
   }
   ctx.restore();
@@ -145,24 +168,63 @@ function drawOverlays(ctx, state) {
     }
   }
 }
+const HOP_LABELS = ['100%', '50%', '25%', '25%'];
 function drawSeams(ctx, state, time) {
   for (const hero of alive(state, 'hero')) {
     const ids = seamOf(state, hero.id);
     if (!ids.length) continue;
     const foes = ids.map((id) => state.units.find((u) => u.id === id)).filter((u) => u && u.hp > 0);
     const pts = [tileCenter(hero.x, hero.y), ...foes.map((f) => tileCenter(f.x, f.y))];
-    ctx.strokeStyle = hero.color; ctx.lineWidth = 3.5;
-    ctx.setLineDash([8, 5]); ctx.lineDashOffset = -time / 60;
-    ctx.beginPath();
-    pts.forEach((p, i) => (i ? ctx.lineTo(p.px, p.py) : ctx.moveTo(p.px, p.py)));
-    ctx.stroke(); ctx.setLineDash([]);
+    // Thick thread: dark casing, hero color core, white stitch dashes.
+    for (const [width, color, dash] of [[11, '#0b0e18', []], [7, hero.color, []], [2.5, '#ffffff', [7, 6]]]) {
+      ctx.strokeStyle = color; ctx.lineWidth = width;
+      ctx.setLineDash(dash); ctx.lineDashOffset = -time / 60;
+      ctx.beginPath();
+      pts.forEach((p, i) => (i ? ctx.lineTo(p.px, p.py) : ctx.moveTo(p.px, p.py)));
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    // Hop percent pill on every segment, so 100/50/25 reads on the thread.
+    for (let i = 1; i < pts.length; i++) {
+      const mx = (pts[i - 1].px + pts[i].px) / 2;
+      const my = (pts[i - 1].py + pts[i].py) / 2;
+      rect(ctx, mx - 24, my - 11, 48, 22, hero.color, '#0b0e18');
+      text(ctx, HOP_LABELS[i - 1], mx, my + 1, 14, '#0b0e18', 'center', true);
+    }
+    // Big knot on every seamed foe.
     for (const p of pts.slice(1)) {
       ctx.fillStyle = hero.color;
-      ctx.beginPath(); ctx.arc(p.px, p.py - 20, 6, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#0b0e18'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.beginPath(); ctx.arc(p.px + 19, p.py - 19, 11, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#0b0e18'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = '#0b0e18';
+      ctx.beginPath(); ctx.arc(p.px + 19, p.py - 19, 4, 0, 7); ctx.fill();
     }
-    const mid = pts[Math.floor(pts.length / 2)];
-    text(ctx, 'SEAM ' + foes.length + '/' + maxSeam(state), mid.px, mid.py - 34, 11, hero.color, 'center', true);
+    text(ctx, 'SEAM ' + foes.length + '/' + maxSeam(state),
+      pts[0].px, pts[0].py + 34, 12, hero.color, 'center', true);
+  }
+}
+function drawLegend(ctx, state) {
+  const y = BOARD_Y + ROWS * TILE - 32;
+  rect(ctx, BOARD_X + 4, y, COLS * TILE - 8, 28, 'rgba(11,14,24,0.88)', P.line);
+  let x = BOARD_X + 14;
+  const swatch = (fill, stroke) => { rect(ctx, x, y + 7, 16, 14, fill, stroke); x += 21; };
+  swatch('rgba(87,182,255,0.55)', P.blue);
+  text(ctx, 'move', x, y + 15, 13, P.paper, 'left', true); x += 48;
+  swatch('rgba(255,90,90,0.35)', P.red);
+  text(ctx, 'strike range', x, y + 15, 13, P.paper, 'left', true); x += 102;
+  swatch('rgba(244,197,66,0.35)', P.gold);
+  text(ctx, 'stitch range', x, y + 15, 13, P.paper, 'left', true); x += 102;
+  ctx.strokeStyle = P.gold; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.moveTo(x, y + 14); ctx.lineTo(x + 30, y + 14); ctx.stroke(); x += 36;
+  text(ctx, 'seam 100/50/25', x, y + 15, 13, P.paper, 'left', true); x += 122;
+  text(ctx, '⚔ intent', x, y + 15, 13, P.paper, 'left', true);
+  if (state.objectiveKind === 'hold') {
+    const a = tileCenter(state.holdTile[0], state.holdTile[1]);
+    ctx.strokeStyle = P.gold; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(a.px, a.py, 23, 0, 7); ctx.stroke();
+    rect(ctx, a.px - 30, a.py - 42, 60, 20, '#5a4a12', P.gold);
+    text(ctx, 'HOLD ' + state.holdRounds + '/' + state.objectiveTarget,
+      a.px, a.py - 31, 12, P.gold, 'center', true);
   }
 }
 function drawUnits(ctx, state, time) {
@@ -176,21 +238,26 @@ function drawUnits(ctx, state, time) {
       ctx.beginPath(); ctx.arc(px, py, 25 + Math.sin(time / 220) * 2, 0, 7); ctx.stroke();
       text(ctx, '▼', px, py - 36, 15, P.gold, 'center', true);
     }
-    drawUnitShape(ctx, unit, px, py + 2, unit.kind === 'matriarch' || unit.kind === 'brute' ? 1.12 : 0.95);
+    drawUnitShape(ctx, unit, px, py + 2,
+      unit.kind === 'matriarch' ? 1.55 : unit.kind === 'brute' ? 1.3 : 1.18);
     const bw = 42;
     rect(ctx, px - bw / 2, py + 21, bw, 6, '#0b0e18');
     rect(ctx, px - bw / 2 + 1, py + 22, (bw - 2) * Math.max(0, unit.hp / unit.maxHp), 4,
       unit.hp / unit.maxHp > 0.35 ? P.green : P.red);
     text(ctx, unit.hp + '', px + 26, py + 24, 11, P.paper, 'left', true);
-    if (unit.team === 'foe' && unit.intent) {
+    if (unit.team === 'foe' && unit.intent && !state.over) {
       const sever = unit.intent.kind === 'sever';
       const label = sever ? '✂ SEVER' : '⚔ ' + unit.dmg;
-      const wdt = sever ? 64 : 40;
-      rect(ctx, px - wdt / 2, py - 44, wdt, 16, sever ? '#7a1622' : 'rgba(11,14,24,0.85)',
-        sever ? P.red : P.line);
-      text(ctx, label, px, py - 35, 11, sever ? '#ffd7d7' : P.paper, 'center', true);
+      const wdt = sever ? 82 : 52;
+      rect(ctx, px - wdt / 2, py - 54, wdt, 22, sever ? '#7a1622' : 'rgba(11,14,24,0.92)',
+        sever ? P.red : P.paper);
+      text(ctx, label, px, py - 42, 14, sever ? '#ffd7d7' : P.paper, 'center', true);
     }
-    if (unit.team === 'hero') text(ctx, unit.name, px, py - 31, 11, unit.color, 'center', true);
+    if (unit.kind === 'matriarch') {
+      rect(ctx, px - 58, py - 84, 116, 24, '#2a1450', P.gold);
+      text(ctx, 'MATRIARCH', px, py - 71, 15, P.gold, 'center', true);
+    }
+    if (unit.team === 'hero') text(ctx, unit.name, px, py - 34, 13, unit.color, 'center', true);
   }
   for (const f of state.floaters) {
     const { px, py } = tileCenter(f.x, f.y);
@@ -271,9 +338,11 @@ function drawLeftPanel(ctx, state, ui) {
 function drawRightPanel(ctx, state) {
   rect(ctx, RIGHT_X, 36, W - RIGHT_X, H - 36, P.panel, P.line);
   const x = RIGHT_X + 14; const width = W - RIGHT_X - 28;
-  text(ctx, 'OBJECTIVE', x, 54, 11, P.dim, 'left', true);
-  let y = wrap(ctx, state.objective + (state.holdNeeded ? ' (' + state.holdRounds + '/' + state.holdNeeded + ')' : ''),
-    x, 72, width, 13, P.paper, 16);
+  text(ctx, 'OBJECTIVE · ' + state.objectiveLabel + ' (' + (state.objectiveIdx + 1) + '/3)', x, 54, 12, P.gold, 'left', true);
+  let y = wrap(ctx, state.objective, x, 74, width, 15, P.paper, 18);
+  text(ctx, objectiveProgress(state) + ' · by round ' + state.objectiveLimit,
+    x, y + 2, 13, P.gold, 'left', true);
+  y += 20;
   text(ctx, 'DAMAGE PREVIEW', x, y + 8, 11, P.dim, 'left', true); y += 26;
   const active = activeUnit(state);
   if (state.preview && active) {
@@ -304,18 +373,20 @@ function drawRightPanel(ctx, state) {
     y += 17;
   }
   text(ctx, 'LOG', x, y + 8, 11, P.dim, 'left', true); y += 26;
-  for (const line of state.log.slice(0, 5)) {
-    y = wrap(ctx, line, x, y, width, 11, P.dim, 14) + 1;
-    if (y > H - 52) break;
+  for (const line of state.log.slice(0, 3)) {
+    y = wrap(ctx, line, x, y, width, 12, P.dim, 15) + 1;
+    if (y > H - 64) break;
   }
-  text(ctx, COUNTS.heroes + ' heroes · ' + COUNTS.enemyRanks + ' enemy ranks · ' +
-    COUNTS.battles + ' battles · ' + COUNTS.relics + ' relics · ' + COUNTS.terrain + ' terrains',
-    x, H - 16, 10, P.dim);
+  text(ctx, COUNTS.heroes + ' heroes · ' + COUNTS.enemyRanks + ' enemy ranks',
+    x, H - 30, 13, P.paper, 'left', true);
+  text(ctx, COUNTS.battles + ' battles · ' + COUNTS.relics + ' relics · ' + COUNTS.terrain + ' terrains',
+    x, H - 12, 13, P.paper, 'left', true);
 }
 function drawBattle(ctx, state, ui, time) {
   rect(ctx, 0, 0, W, H, P.ink);
   drawBoard(ctx, state);
   drawOverlays(ctx, state);
+  drawLegend(ctx, state);
   drawSeams(ctx, state, time);
   drawUnits(ctx, state, time);
   drawTopBar(ctx, state);
@@ -342,14 +413,18 @@ function drawCampaign(ctx, state, ui) {
     wrap(ctx, hero.special + ': ' + hero.specialText, x + 14, 196, 200, 11, P.dim, 14);
     x += 240;
   }
-  text(ctx, 'CAMPAIGN: pick a map (relic draft after each win)', 40, 272, 14, P.paper, 'left', true);
+  text(ctx, 'CAMPAIGN: pick a map (relic draft after each win, objective rotates each clear)',
+    40, 272, 14, P.paper, 'left', true);
   x = 40;
   MAPS.forEach((map, i) => {
     const unlocked = i <= (state.campaign?.unlocked ?? 0);
+    const clears = state.campaign?.clears?.[i] || 0;
+    const next = objectivesFor(map)[((i === 2 ? 1 : 0) + clears) % 3];
     rect(ctx, x, 292, 188, 92, unlocked ? P.panel2 : '#12172a', unlocked ? P.gold : P.line);
-    text(ctx, (i + 1) + '. ' + map.name, x + 12, 312, 14, unlocked ? P.paper : P.dim, 'left', true);
-    wrap(ctx, map.objective, x + 12, 334, 164, 11, P.dim, 14);
-    text(ctx, map.foes.length + ' foes', x + 12, 368, 11, P.red, 'left', true);
+    text(ctx, (i + 1) + '. ' + map.name, x + 12, 310, 14, unlocked ? P.paper : P.dim, 'left', true);
+    text(ctx, 'ROUT · HOLD · SEAM KILLS', x + 12, 330, 11, P.dim, 'left', true);
+    text(ctx, 'Next: ' + next.label, x + 12, 350, 13, P.gold, 'left', true);
+    text(ctx, map.foes.length + ' foes' + (map.boss ? ' + BOSS' : ''), x + 12, 370, 11, P.red, 'left', true);
     if (unlocked) ui.buttons.push({ x, y: 292, w: 188, h: 92, action: 'map', mapIdx: i });
     x += 200;
   });
@@ -366,31 +441,38 @@ function drawCampaign(ctx, state, ui) {
   text(ctx, 'Enemy kinds: ' + ENEMIES.map((e) => e.name).join(' · '), 590, 446, 12, P.dim);
 }
 function drawEnd(ctx, state, ui) {
+  // Ledger panel on the left, board still visible on the right: the map
+  // that ended, its surviving foes and the boss stay in frame.
   drawBattle(ctx, state, ui, 0);
-  ctx.fillStyle = 'rgba(8,10,18,0.82)'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(8,10,18,0.45)'; ctx.fillRect(0, 0, W, H);
   const win = state.over === 'victory';
-  text(ctx, win ? 'VICTORY' : 'DEFEAT', W / 2, 74, 52, win ? P.gold : P.red, 'center', true);
-  text(ctx, state.mapName + ' · ' + state.objective, W / 2, 112, 16, P.paper, 'center');
-  let y = 142;
-  for (const [label, value] of campaignLedger(state)) {
-    text(ctx, label, W / 2 - 220, y, 15, P.dim);
-    text(ctx, String(value), W / 2 + 220, y, 15, P.paper, 'right', true);
-    y += 22;
-  }
+  rect(ctx, 24, 24, 648, 432, 'rgba(16,19,31,0.96)', win ? P.gold : P.red);
+  text(ctx, win ? 'VICTORY' : 'DEFEAT', 348, 66, 48, win ? P.gold : P.red, 'center', true);
+  text(ctx, state.mapName + ' · ' + state.objectiveLabel + ': ' + state.objective,
+    348, 102, 15, P.paper, 'center');
+  const rows = campaignLedger(state);
+  rows.forEach(([label, value], i) => {
+    const colX = i < 5 ? 56 : 368;
+    const y = 138 + (i % 5) * 26;
+    text(ctx, label, colX, y, 14, P.dim);
+    text(ctx, String(value), colX + 272, y, 14, P.paper, 'right', true);
+  });
   if (win && state.draft && state.draft.length) {
-    text(ctx, 'RELIC DRAFT: pick 1 of 3 (keys 1-3)', W / 2, y + 12, 15, P.gold, 'center', true);
-    let x = W / 2 - 360;
+    text(ctx, 'RELIC DRAFT: pick 1 of 3 (keys 1-3)', 348, 286, 16, P.gold, 'center', true);
+    let x = 44;
     state.draft.forEach((relic, i) => {
-      rect(ctx, x, y + 28, 228, 72, P.panel2, P.gold);
-      text(ctx, (i + 1) + '. ' + relic.name, x + 114, y + 48, 15, P.paper, 'center', true);
-      wrap(ctx, relic.text, x + 16, y + 72, 196, 12, P.dim, 15);
-      ui.buttons.push({ x, y: y + 28, w: 228, h: 72, action: 'relic', index: i });
-      x += 246;
+      rect(ctx, x, 306, 196, 96, P.panel2, P.gold);
+      text(ctx, (i + 1) + '. ' + relic.name, x + 98, 330, 15, P.paper, 'center', true);
+      wrap(ctx, relic.text, x + 14, 356, 168, 12, P.dim, 15);
+      ui.buttons.push({ x, y: 306, w: 196, h: 96, action: 'relic', index: i });
+      x += 212;
     });
+    text(ctx, 'Next clear of this map rotates the objective: ROUT, HOLD, SEAM KILLS.',
+      348, 428, 13, P.dim, 'center');
   } else {
-    rect(ctx, W / 2 - 160, y + 30, 320, 42, '#5a4a12', P.gold);
-    text(ctx, win ? 'ENTER: campaign map' : 'ENTER: try again', W / 2, y + 51, 15, P.gold, 'center', true);
-    ui.buttons.push({ x: W / 2 - 160, y: y + 30, w: 320, h: 42, action: 'again' });
+    rect(ctx, 188, 320, 320, 48, '#5a4a12', P.gold);
+    text(ctx, win ? 'ENTER: campaign map' : 'ENTER: try again', 348, 345, 16, P.gold, 'center', true);
+    ui.buttons.push({ x: 188, y: 320, w: 320, h: 48, action: 'again' });
   }
 }
 export function draw(ctx, state, ui, time = 0) {
@@ -409,6 +491,7 @@ export function draw(ctx, state, ui, time = 0) {
       '3 PULL: drag every seamed foe toward you. Thorns, ember, walls and chasm edges hurt.',
       'Shearers telegraph SEVER beside a seam, then cut it next turn. Kill or pull away.',
       'Terrain: forest cover, hill range, shrine heal, ruins armor, bloom stitch, ice slide.',
+      'Each map rotates 3 objectives: ROUT, HOLD the anchor, SEAM KILLS. 6 x 3 = 18 battles.',
       'Win maps, draft 1 of 3 relics from 24, clear all 6 maps and the Matriarch.',
       'Keys: 1-5 actions, Space wait, H help, M campaign, S skirmish, E endless.',
     ];

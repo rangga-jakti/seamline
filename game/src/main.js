@@ -8,7 +8,7 @@ import { effectiveRange, hasLineOfSight, hitChance, manhattan, missReason, moveR
 import { ACTION_KEYS, buttonAt, tileFromEvent } from './input.js';
 import { draw } from './render.js';
 import { stageShot } from './shots.js';
-import { activeUnit, alive, checkEnd, endTurn, log, makeFoe, newBattle } from './state.js';
+import { activeUnit, alive, checkEnd, endTurn, log, makeFoe, newBattle, objectiveIndexFor } from './state.js';
 import { applyPull, applySeamDamage, canStitch, previewSeamDamage, pullPreview, seamOf, stitch } from './threads.js';
 
 const canvas = document.getElementById('game');
@@ -16,7 +16,7 @@ const ctx = canvas.getContext('2d');
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed') || 7);
 const ui = { buttons: [] };
-let campaign = { unlocked: 0, relics: [], mapIdx: 0 };
+let campaign = { unlocked: 0, relics: [], mapIdx: 0, clears: [0, 0, 0, 0, 0, 0] };
 let state;
 if (params.get('shot')) {
   state = stageShot(params.get('shot'), seed);
@@ -29,7 +29,8 @@ if (params.get('shot')) {
 let enemyTimer = 0;
 
 function startMap(mapIdx, mode = 'campaign', wave = 1) {
-  state = newBattle(mapIdx, seed + wave * 13, campaign.relics, mode, wave);
+  const objectiveIdx = objectiveIndexFor(mode, seed, wave, campaign.clears[mapIdx % 6] || 0, mapIdx);
+  state = newBattle(mapIdx, seed + wave * 13, campaign.relics, mode, wave, objectiveIdx);
   state.campaign = campaign;
   campaign.mapIdx = mapIdx;
   refreshIntents(state);
@@ -46,6 +47,7 @@ function onBattleEnd() {
   if (state.over === 'victory') {
     sfx.win();
     campaign.unlocked = Math.max(campaign.unlocked, Math.min(5, state.mapIdx + 1));
+    campaign.clears[state.mapIdx % 6] = (campaign.clears[state.mapIdx % 6] || 0) + 1;
     const pool = RELICS.filter((r) => !campaign.relics.includes(r.key));
     state.draft = [0, 1, 2].map((i) => pool[(seed + state.mapIdx * 7 + i * 5) % pool.length])
       .filter((r, i, arr) => arr.indexOf(r) === i);
