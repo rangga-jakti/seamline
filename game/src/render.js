@@ -163,8 +163,8 @@ function drawOverlays(ctx, state) {
       ctx.lineTo(b.px - Math.cos(ang - 0.45) * 15, b.py - Math.sin(ang - 0.45) * 15);
       ctx.lineTo(b.px - Math.cos(ang + 0.45) * 15, b.py - Math.sin(ang + 0.45) * 15);
       ctx.fill();
-      text(ctx, '-' + row.dmg, b.px, b.py - 24, 17, P.orange, 'center', true);
-      if (row.kills) text(ctx, 'KILL', b.px, b.py + 24, 13, P.red, 'center', true);
+      text(ctx, '-' + row.dmg, b.px, b.py - 24, 19, P.orange, 'center', true);
+      if (row.kills) text(ctx, 'KILL', b.px, b.py + 24, 15, P.red, 'center', true);
     }
   }
 }
@@ -184,20 +184,23 @@ function drawSeams(ctx, state, time) {
       ctx.stroke();
     }
     ctx.setLineDash([]);
-    // Hop percent pill on every segment, so 100/50/25 reads on the thread.
+    // Hop percent pill on every segment, so 100/50/25 reads on the thread
+    // even at contact-sheet size: big bold type, thick dark casing.
     for (let i = 1; i < pts.length; i++) {
       const mx = (pts[i - 1].px + pts[i].px) / 2;
       const my = (pts[i - 1].py + pts[i].py) / 2;
-      rect(ctx, mx - 24, my - 11, 48, 22, hero.color, '#0b0e18');
-      text(ctx, HOP_LABELS[i - 1], mx, my + 1, 14, '#0b0e18', 'center', true);
+      rect(ctx, mx - 30, my - 14, 60, 28, hero.color);
+      ctx.strokeStyle = '#0b0e18'; ctx.lineWidth = 3;
+      ctx.strokeRect(mx - 30, my - 14, 60, 28);
+      text(ctx, HOP_LABELS[i - 1], mx, my + 1, 17, '#0b0e18', 'center', true);
     }
     // Big knot on every seamed foe.
     for (const p of pts.slice(1)) {
       ctx.fillStyle = hero.color;
-      ctx.beginPath(); ctx.arc(p.px + 19, p.py - 19, 11, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#0b0e18'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.beginPath(); ctx.arc(p.px + 20, p.py - 20, 13, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#0b0e18'; ctx.lineWidth = 3.5; ctx.stroke();
       ctx.fillStyle = '#0b0e18';
-      ctx.beginPath(); ctx.arc(p.px + 19, p.py - 19, 4, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(p.px + 20, p.py - 20, 5, 0, 7); ctx.fill();
     }
     text(ctx, 'SEAM ' + foes.length + '/' + maxSeam(state),
       pts[0].px, pts[0].py + 34, 12, hero.color, 'center', true);
@@ -236,7 +239,7 @@ function drawUnits(ctx, state, time) {
     if (active && unit.uid === active.uid) {
       ctx.strokeStyle = P.gold; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(px, py, 25 + Math.sin(time / 220) * 2, 0, 7); ctx.stroke();
-      text(ctx, '▼', px, py - 36, 15, P.gold, 'center', true);
+      text(ctx, '▼', px, py - 54, 15, P.gold, 'center', true);
     }
     drawUnitShape(ctx, unit, px, py + 2,
       unit.kind === 'matriarch' ? 1.55 : unit.kind === 'brute' ? 1.3 : 1.18);
@@ -245,19 +248,33 @@ function drawUnits(ctx, state, time) {
     rect(ctx, px - bw / 2 + 1, py + 22, (bw - 2) * Math.max(0, unit.hp / unit.maxHp), 4,
       unit.hp / unit.maxHp > 0.35 ? P.green : P.red);
     text(ctx, unit.hp + '', px + 26, py + 24, 11, P.paper, 'left', true);
+  }
+  // Badges and hero name pills draw last, over seams and shapes, so no
+  // thread line ever crosses a label and intent reads at thumbnail size.
+  for (const unit of alive(state)) {
+    const { px, py } = tileCenter(unit.x, unit.y);
     if (unit.team === 'foe' && unit.intent && !state.over) {
       const sever = unit.intent.kind === 'sever';
       const label = sever ? '✂ SEVER' : '⚔ ' + unit.dmg;
-      const wdt = sever ? 82 : 52;
-      rect(ctx, px - wdt / 2, py - 54, wdt, 22, sever ? '#7a1622' : 'rgba(11,14,24,0.92)',
-        sever ? P.red : P.paper);
-      text(ctx, label, px, py - 42, 14, sever ? '#ffd7d7' : P.paper, 'center', true);
+      const wdt = sever ? 100 : 62;
+      const cx = sever ? px - 18 : px;
+      rect(ctx, cx - wdt / 2, py - 60, wdt, 27, sever ? '#7a1622' : 'rgba(11,14,24,0.94)');
+      ctx.strokeStyle = sever ? P.red : P.paper; ctx.lineWidth = 2;
+      ctx.strokeRect(cx - wdt / 2, py - 60, wdt, 27);
+      text(ctx, label, cx, py - 46, 16, sever ? '#ffd7d7' : P.paper, 'center', true);
     }
     if (unit.kind === 'matriarch') {
       rect(ctx, px - 58, py - 84, 116, 24, '#2a1450', P.gold);
       text(ctx, 'MATRIARCH', px, py - 71, 15, P.gold, 'center', true);
     }
-    if (unit.team === 'hero') text(ctx, unit.name, px, py - 34, 13, unit.color, 'center', true);
+    if (unit.team === 'hero') {
+      ctx.font = '700 15px system-ui, sans-serif';
+      const wdt = ctx.measureText(unit.name).width + 18;
+      rect(ctx, px - wdt / 2, py - 46, wdt, 24, 'rgba(11,14,24,0.94)');
+      ctx.strokeStyle = unit.color; ctx.lineWidth = 2;
+      ctx.strokeRect(px - wdt / 2, py - 46, wdt, 24);
+      text(ctx, unit.name, px, py - 33, 15, P.paper, 'center', true);
+    }
   }
   for (const f of state.floaters) {
     const { px, py } = tileCenter(f.x, f.y);
@@ -266,9 +283,13 @@ function drawUnits(ctx, state, time) {
   if (state.preview) {
     for (const row of state.preview) {
       const { px, py } = tileCenter(row.unit.x, row.unit.y);
-      rect(ctx, px + 6, py - 66, 52, 19, row.kills ? '#7a1622' : 'rgba(11,14,24,0.92)',
-        row.kills ? P.red : P.gold);
-      text(ctx, '-' + row.dmg + (row.kills ? ' KILL' : ''), px + 32, py - 56, 13,
+      const label = '-' + row.dmg + (row.kills ? ' KILL' : '');
+      const wdt = row.kills ? 76 : 48;
+      const top = Math.max(42, py - 92);
+      rect(ctx, px + 8, top, wdt, 26, row.kills ? '#7a1622' : 'rgba(11,14,24,0.94)');
+      ctx.strokeStyle = row.kills ? P.red : P.gold; ctx.lineWidth = 2;
+      ctx.strokeRect(px + 8, top, wdt, 26);
+      text(ctx, label, px + 8 + wdt / 2, top + 14, 16,
         row.kills ? '#ffd7d7' : P.gold, 'center', true);
     }
   }
@@ -338,28 +359,28 @@ function drawLeftPanel(ctx, state, ui) {
 function drawRightPanel(ctx, state) {
   rect(ctx, RIGHT_X, 36, W - RIGHT_X, H - 36, P.panel, P.line);
   const x = RIGHT_X + 14; const width = W - RIGHT_X - 28;
-  text(ctx, 'OBJECTIVE · ' + state.objectiveLabel + ' (' + (state.objectiveIdx + 1) + '/3)', x, 54, 12, P.gold, 'left', true);
-  let y = wrap(ctx, state.objective, x, 74, width, 15, P.paper, 18);
+  text(ctx, 'OBJECTIVE · ' + state.objectiveLabel + ' (' + (state.objectiveIdx + 1) + '/3)', x, 54, 15, P.gold, 'left', true);
+  let y = wrap(ctx, state.objective, x, 76, width, 17, P.paper, 20);
   text(ctx, objectiveProgress(state) + ' · by round ' + state.objectiveLimit,
-    x, y + 2, 13, P.gold, 'left', true);
+    x, y + 2, 15, P.gold, 'left', true);
   y += 20;
-  text(ctx, 'DAMAGE PREVIEW', x, y + 8, 11, P.dim, 'left', true); y += 26;
+  text(ctx, 'DAMAGE PREVIEW', x, y + 8, 13, P.dim, 'left', true); y += 27;
   const active = activeUnit(state);
   if (state.preview && active) {
     for (const row of state.preview) {
       text(ctx, row.unit.name + '  -' + row.dmg + (row.kills ? '  KILL' : '') +
-        (row.hop ? '  (hop ' + row.hop + ')' : ''), x, y, 14,
+        (row.hop ? '  (hop ' + row.hop + ')' : ''), x, y, 17,
         row.kills ? P.red : P.gold, 'left', true);
-      y += 19;
+      y += 22;
     }
-    text(ctx, 'Hit chance ' + state.previewHit + '% · armor counted', x, y + 2, 11, P.dim); y += 22;
+    text(ctx, 'Hit chance ' + state.previewHit + '% · armor counted', x, y + 2, 12, P.dim); y += 21;
   } else if (state.pullRows && state.pullRows.length) {
     for (const row of state.pullRows) {
-      text(ctx, 'Pull ' + row.foe.name + '  -' + row.dmg + (row.kills ? '  KILL' : ''), x, y, 14,
+      text(ctx, 'Pull ' + row.foe.name + '  -' + row.dmg + (row.kills ? '  KILL' : ''), x, y, 17,
         row.kills ? P.red : P.orange, 'left', true);
-      y += 19;
+      y += 22;
     }
-    y += 4;
+    y += 3;
   } else {
     y = wrap(ctx, 'Hover a foe: seam preview shows every foe the thread will hurt. ' +
       'Blue = move, red ring = strike range, gold ring = stitch range.', x, y, width, 12, P.dim, 15) + 4;

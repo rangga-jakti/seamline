@@ -178,6 +178,7 @@ function updatePreview(tile) {
   }
 }
 canvas.addEventListener('mousemove', (event) => {
+  if (params.get('shot')) return; // staged scene stays exactly as staged
   const { tile } = tileFromEvent(canvas, event);
   state.hover = tile;
   updatePreview(tile);
