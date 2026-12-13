@@ -1,9 +1,9 @@
 // Headless playtest: seam math, pull into thorns, shear sever telegraph,
 // and a full auto-battle on every map. Run: node playtest.js
 import { enemyAct, refreshIntents } from './game/src/ai.js';
-import { MAPS } from './game/src/data.js';
+import { COUNTS, MAPS, OBJECTIVE_KINDS, objectivesFor } from './game/src/data.js';
 import { moveRange } from './game/src/grid.js';
-import { activeUnit, alive, checkEnd, endTurn, newBattle } from './game/src/state.js';
+import { activeUnit, alive, checkEnd, endTurn, newBattle, objectiveIndexFor, objectiveProgress } from './game/src/state.js';
 import { applyPull, applySeamDamage, previewSeamDamage, pullPreview, seamOf, stitch } from './game/src/threads.js';
 
 let failures = 0;
@@ -102,6 +102,82 @@ for (let mapIdx = 0; mapIdx < MAPS.length; mapIdx++) {
   check('map ' + (mapIdx + 1) + ' ' + MAPS[mapIdx].name + ' ends',
     !!s.over, 'result ' + s.over + ' round ' + s.round + ' heroes ' + alive(s, 'hero').length +
     ' foes ' + alive(s, 'foe').length + ' seamKills ' + s.stats.seamKills);
+}
+// 5. objective rotation: 6 maps x 3 objectives = 18 real battles.
+// Every map offers Rout, Hold and Seam Kills; campaign clears, skirmish
+// seed and endless wave each pick the slot. On map 1 all three objectives
+// are won and lost for real.
+{
+  check('18 battles counted from data', COUNTS.battles === 18 &&
+    MAPS.length === 6 && OBJECTIVE_KINDS.length === 3,
+    MAPS.length + ' maps x ' + OBJECTIVE_KINDS.length + ' objectives');
+  check('every map has 3 distinct objectives', MAPS.every((map) => {
+    const kinds = objectivesFor(map).map((o) => o.kind);
+    return kinds.join(',') === 'rout,hold,seam';
+  }), MAPS.map((m) => m.name).join(' | '));
+  check('rotation by campaign clear, seed and wave',
+    objectiveIndexFor('campaign', 7, 1, 0) === 0 &&
+    objectiveIndexFor('campaign', 7, 1, 1) === 1 &&
+    objectiveIndexFor('campaign', 7, 1, 2) === 2 &&
+    objectiveIndexFor('campaign', 7, 1, 3) === 0 &&
+    objectiveIndexFor('campaign', 7, 1, 0, 2) === 1 &&
+    objectiveIndexFor('campaign', 7, 1, 0, 5) === 0 &&
+    objectiveIndexFor('skirmish', 8, 1) === 2 &&
+    objectiveIndexFor('endless', 7, 3) === 2);
+  const labels = [0, 1, 2].map((i) => newBattle(0, 7, [], 'campaign', 1, i).objectiveLabel);
+  check('same map, 3 objective states', labels.join('/') === 'ROUT/HOLD/SEAM KILLS', labels.join('/'));
+
+  const advanceRounds = (s, max = 400) => {
+    let guard = 0;
+    while (!checkEnd(s) && guard++ < max) endTurn(s);
+    return s.over;
+  };
+  // ROUT win: every foe dead. ROUT lose: round limit passes.
+  {
+    const s = newBattle(0, 7, [], 'campaign', 1, 0);
+    for (const foe of alive(s, 'foe')) foe.hp = 0;
+    check('rout win', checkEnd(s) === 'victory', objectiveProgress(s));
+    const t = newBattle(0, 7, [], 'campaign', 1, 0);
+    check('rout lose on round limit', advanceRounds(t) === 'defeat',
+      'round ' + t.round + ' limit ' + t.objectiveLimit);
+  }
+  // HOLD win: hero stands on the anchor 3 round ends. HOLD lose: nobody
+  // holds and the round limit passes.
+  {
+    const s = newBattle(0, 7, [], 'campaign', 1, 1);
+    const hero = alive(s, 'hero')[0];
+    hero.x = s.holdTile[0]; hero.y = s.holdTile[1];
+    check('hold win', advanceRounds(s) === 'victory',
+      objectiveProgress(s) + ' round ' + s.round);
+    const t = newBattle(0, 7, [], 'campaign', 1, 1);
+    check('hold lose on round limit', advanceRounds(t) === 'defeat',
+      objectiveProgress(t) + ' round ' + t.round + ' limit ' + t.objectiveLimit);
+  }
+  // SEAM KILLS win: two real seam strikes, hop kills counted by the same
+  // damage function the preview uses. SEAM lose: limit passes at 0/3.
+  {
+    const s = newBattle(0, 7, [], 'campaign', 1, 2);
+    const wren = s.units.find((u) => u.id === 'wren');
+    const foes = alive(s, 'foe');
+    wren.x = 5; wren.y = 2;
+    foes.forEach((foe, i) => { foe.x = 7 + (i % 3); foe.y = 1 + Math.floor(i / 3) * 2; foe.hp = 2; });
+    stitch(s, wren, foes[0]); stitch(s, wren, foes[1]); stitch(s, wren, foes[2]);
+    applySeamDamage(s, wren, foes[0], 7, 'seam strike one');
+    stitch(s, wren, foes[3]); stitch(s, wren, foes[4]); stitch(s, wren, foes[5]);
+    applySeamDamage(s, wren, foes[3], 7, 'seam strike two');
+    check('seam kills win', s.stats.seamKills >= 3 && checkEnd(s) === 'victory',
+      objectiveProgress(s) + ' kills ' + s.stats.kills);
+    const t = newBattle(0, 7, [], 'campaign', 1, 2);
+    check('seam kills lose on round limit', advanceRounds(t) === 'defeat',
+      objectiveProgress(t) + ' round ' + t.round + ' limit ' + t.objectiveLimit);
+  }
+  // Boss map rout still ends on the Matriarch alone.
+  {
+    const s = newBattle(5, 7, [], 'campaign', 1, 0);
+    s.units.find((u) => u.kind === 'matriarch').hp = 0;
+    check('boss rout win with foes standing', checkEnd(s) === 'victory' &&
+      alive(s, 'foe').length > 0, objectiveProgress(s));
+  }
 }
 console.log(failures ? failures + ' FAILURES' : 'ALL PLAYTESTS PASS');
 process.exit(failures ? 1 : 0);
