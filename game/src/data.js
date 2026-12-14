@@ -32,12 +32,12 @@ export const ENEMIES = [
 ];
 export const RANKS = ['I', 'II', 'III', 'IV'];
 export const TERRAIN = {
-  '.': { name: 'Plain', color: '#2a3350', cost: 1 },
-  f: { name: 'Forest', color: '#1e4d33', cost: 2, cover: 20, note: 'cover: -20 to be hit' },
-  h: { name: 'Hill', color: '#5a4a2a', cost: 2, high: true, note: '+1 range, +10 to hit' },
+  '.': { name: 'Plain', color: '#33415e', cost: 1 },
+  f: { name: 'Forest', color: '#245c3a', cost: 2, cover: 20, note: 'cover: -20 to be hit' },
+  h: { name: 'Hill', color: '#6e5a33', cost: 2, high: true, note: '+1 range, +10 to hit' },
   t: { name: 'Thorns', color: '#4d2436', cost: 1, hurt: 3, note: 'dragged in: 3 damage' },
   e: { name: 'Ember', color: '#6e2f16', cost: 1, hurt: 4, note: 'dragged in: 4 damage' },
-  w: { name: 'Shallows', color: '#1c4a66', cost: 2, note: 'slow: costs 2 to cross' },
+  w: { name: 'Shallows', color: '#22607f', cost: 2, note: 'slow: costs 2 to cross' },
   c: { name: 'Chasm', color: '#0b0e18', cost: 99, block: true, note: 'pulled to the edge: 8 fall damage' },
   '#': { name: 'Wall', color: '#454f6e', cost: 99, block: true, note: 'crash into it: 3 damage' },
   s: { name: 'Shrine', color: '#6e5a1c', cost: 1, heal: 3, note: 'heal 3, hold it to win map 3' },

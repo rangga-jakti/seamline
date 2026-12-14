@@ -31,65 +31,151 @@ function wrap(ctx, str, x, y, width, size = 12, color = P.dim, lh = 15) {
   return yy + lh;
 }
 export function drawUnitShape(ctx, unit, px, py, scale = 1) {
+  // Characterful figures, not abstract tokens: hooded heroes with weapons,
+  // monsters with faces, horns, jaws and claws. One silhouette language:
+  // dark outline, colored body, pale face or glowing eyes, weapon up.
   const s = 17 * scale;
   ctx.save(); ctx.translate(px, py);
-  ctx.fillStyle = unit.color;
-  ctx.strokeStyle = '#0b0e18'; ctx.lineWidth = 2;
-  const poly = (pts) => {
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const poly = (pts, fill) => {
     ctx.beginPath();
     pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * s, y * s) : ctx.moveTo(x * s, y * s)));
-    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+    ctx.strokeStyle = '#0b0e18'; ctx.lineWidth = 2; ctx.stroke();
+  };
+  const circ = (x, y, r, fill) => {
+    ctx.beginPath(); ctx.arc(x * s, y * s, r * s, 0, 7);
+    ctx.fillStyle = fill; ctx.fill();
+    ctx.strokeStyle = '#0b0e18'; ctx.lineWidth = 2; ctx.stroke();
+  };
+  const line = (pts, color, w) => {
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * s, y * s) : ctx.moveTo(x * s, y * s)));
+    ctx.strokeStyle = color; ctx.lineWidth = w * scale; ctx.stroke();
+  };
+  const eyes = (x, y, gap, color = '#141824', r = 0.09) => {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc((x - gap) * s, y * s, r * s, 0, 7);
+    ctx.arc((x + gap) * s, y * s, r * s, 0, 7); ctx.fill();
+  };
+  const hero = (weapon) => {
+    // Cloak body with shaded fold, belt, hood and face.
+    poly([[-0.62, 1.05], [-0.5, -0.15], [0, -0.45], [0.5, -0.15], [0.62, 1.05]], unit.color);
+    poly([[0, -0.45], [0.5, -0.15], [0.62, 1.05], [0.1, 1.05]], 'rgba(0,0,0,0.22)');
+    line([[-0.48, 0.42], [0.48, 0.42]], '#3a2a18', 4);
+    circ(0, -0.62, 0.42, unit.color);           // hood
+    circ(0, -0.56, 0.3, '#f2c9a0');             // face
+    poly([[-0.42, -0.62], [0, -1.25], [0.42, -0.62], [0.18, -0.86], [-0.18, -0.86]], unit.color);
+    eyes(0, -0.56, 0.13);
+    line([[-0.1, -0.36], [0.1, -0.36]], '#8a5a3a', 2);
+    weapon();
   };
   switch (unit.shape) {
-    case 'needle': poly([[0, -1.25], [0.42, 0.7], [0, 0.35], [-0.42, 0.7]]);
-      ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.moveTo(0, -1.25 * s); ctx.lineTo(0.55 * s, -1.7 * s); ctx.stroke(); break;
-    case 'weaver': ctx.beginPath(); ctx.arc(0, 0, 0.78 * s, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = '#0b0e18'; ctx.beginPath(); ctx.arc(0, 0, 0.42 * s, 0, 7); ctx.stroke(); break;
-    case 'blade': poly([[0, -1.15], [0.75, 0.1], [0, 1.0], [-0.75, 0.1]]); break;
-    case 'bow': ctx.beginPath(); ctx.arc(0.25 * s, 0, 0.95 * s, -1.25, 1.25);
-      ctx.lineWidth = 5 * scale; ctx.strokeStyle = unit.color; ctx.stroke();
-      ctx.beginPath(); ctx.arc(-0.1 * s, 0, 0.4 * s, 0, 7); ctx.fill(); ctx.stroke(); break;
-    case 'mender': poly([[-0.3, -1], [0.3, -1], [0.3, -0.3], [1, -0.3], [1, 0.3], [0.3, 0.3],
-      [0.3, 1], [-0.3, 1], [-0.3, 0.3], [-1, 0.3], [-1, -0.3], [-0.3, -0.3]]); break;
-    case 'husk': poly([[-0.75, 0.9], [-0.85, -0.2], [-0.35, -0.95], [0.45, -0.8], [0.8, 0.1], [0.65, 0.9]]);
-      ctx.fillStyle = '#0b0e18'; ctx.beginPath(); ctx.arc(-0.25 * s, -0.35 * s, 0.14 * s, 0, 7);
-      ctx.arc(0.3 * s, -0.3 * s, 0.14 * s, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#0b0e18'; ctx.lineWidth = 3 * scale;
-      ctx.beginPath(); ctx.moveTo(-0.3 * s, 0.35 * s); ctx.lineTo(0.35 * s, 0.3 * s); ctx.stroke(); break;
-    case 'brute': poly([[-1.05, 0.9], [-1.0, -0.45], [-0.45, -1.0], [0.45, -1.0], [1.0, -0.45], [1.05, 0.9]]);
-      ctx.strokeStyle = '#f2ead8'; ctx.lineWidth = 4 * scale;
-      ctx.beginPath(); ctx.moveTo(-0.95 * s, -0.7 * s); ctx.lineTo(-1.3 * s, -1.25 * s);
-      ctx.moveTo(0.95 * s, -0.7 * s); ctx.lineTo(1.3 * s, -1.25 * s); ctx.stroke(); break;
-    case 'spitter': ctx.beginPath(); ctx.arc(0, 0.25 * s, 0.85 * s, 0, 7); ctx.fill(); ctx.stroke();
-      poly([[-0.22, -0.35], [0, -1.35], [0.22, -0.35]]);
-      ctx.fillStyle = '#d8ffb0'; ctx.beginPath(); ctx.arc(0, 0.2 * s, 0.38 * s, 0, 7); ctx.fill(); break;
-    case 'shear':
-      ctx.strokeStyle = '#e8ecf7'; ctx.lineWidth = 5 * scale;
-      ctx.beginPath(); ctx.moveTo(-0.85 * s, -1.05 * s); ctx.lineTo(0.7 * s, 0.75 * s);
-      ctx.moveTo(0.85 * s, -1.05 * s); ctx.lineTo(-0.7 * s, 0.75 * s); ctx.stroke();
-      ctx.fillStyle = '#ffd23d'; ctx.beginPath(); ctx.arc(0, -0.15 * s, 0.3 * s, 0, 7); ctx.fill(); ctx.stroke(); break;
-    case 'lancer': poly([[0, -0.55], [0.45, 0.95], [-0.45, 0.95]]);
-      ctx.strokeStyle = '#e8ecf7'; ctx.lineWidth = 5 * scale;
-      ctx.beginPath(); ctx.moveTo(0.3 * s, 0.95 * s); ctx.lineTo(1.05 * s, -1.45 * s); ctx.stroke();
-      ctx.fillStyle = '#e8ecf7'; poly([[1.05, -1.45], [0.72, -1.05], [1.18, -0.95]]); break;
-    case 'warden': poly([[-0.9, -1.0], [0.9, -1.0], [0.9, 0.3], [0, 1.2], [-0.9, 0.3]]);
-      ctx.strokeStyle = '#e8ecf7'; ctx.lineWidth = 3 * scale;
-      ctx.beginPath(); ctx.moveTo(0, -0.95 * s); ctx.lineTo(0, 0.85 * s);
-      ctx.moveTo(-0.85 * s, -0.25 * s); ctx.lineTo(0.85 * s, -0.25 * s); ctx.stroke(); break;
-    case 'skitter': poly([[0, -0.45], [1.15, 0.35], [0.45, 0.55], [-0.45, 0.55], [-1.15, 0.35]]);
-      ctx.strokeStyle = unit.color; ctx.lineWidth = 4 * scale;
-      ctx.beginPath();
-      for (const dx of [-0.8, -0.35, 0.35, 0.8]) {
-        ctx.moveTo(dx * s, 0.5 * s); ctx.lineTo(dx * 1.35 * s, 1.05 * s);
-      }
-      ctx.stroke();
-      ctx.fillStyle = '#0b0e18'; ctx.beginPath(); ctx.arc(0, -0.05 * s, 0.16 * s, 0, 7); ctx.fill(); break;
-    case 'matriarch': poly([[-1.05, 1.0], [-1.05, -0.3], [-0.62, 0.25], [-0.35, -1.3], [0, -0.35],
-      [0.35, -1.3], [0.62, 0.25], [1.05, -0.3], [1.05, 1.0]]);
-      ctx.fillStyle = '#ffd23d'; ctx.beginPath(); ctx.arc(0, -0.55 * s, 0.3 * s, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#0b0e18'; ctx.beginPath(); ctx.arc(-0.35 * s, 0.35 * s, 0.13 * s, 0, 7);
-      ctx.arc(0.35 * s, 0.35 * s, 0.13 * s, 0, 7); ctx.fill(); break;
-    default: poly([[-0.7, -0.8], [0.7, -0.8], [0.7, 0.8], [-0.7, 0.8]]);
+    case 'needle': hero(() => { // rapier raised, thread spool in off hand
+      line([[0.45, 0.1], [1.15, -1.15]], '#e8ecf7', 4);
+      poly([[1.15, -1.15], [0.92, -0.82], [1.28, -0.78]], '#ffffff');
+      circ(-0.62, 0.25, 0.2, '#f4c542'); eyes(-0.62, 0.25, 0.0, '#0b0e18', 0.07);
+    }); break;
+    case 'weaver': hero(() => { // big spool and looping thread
+      circ(0.68, -0.15, 0.34, '#8a5a3a'); circ(0.68, -0.15, 0.2, '#57b6ff');
+      ctx.beginPath(); ctx.arc(-0.55 * s, -0.5 * s, 0.42 * s, 0.4, 5.4);
+      ctx.strokeStyle = '#bfe6ff'; ctx.lineWidth = 3 * scale; ctx.stroke();
+    }); break;
+    case 'blade': hero(() => { // broad sword across the body
+      line([[-0.7, 0.75], [0.85, -0.95]], '#dfe6f5', 7);
+      line([[0.45, -0.35], [0.95, -0.15]], '#f4c542', 4);
+      circ(-0.7, 0.75, 0.13, '#f4c542');
+    }); break;
+    case 'bow': hero(() => { // bow and nocked arrow
+      ctx.beginPath(); ctx.arc(0.55 * s, -0.2 * s, 0.95 * s, -1.25, 1.25);
+      ctx.strokeStyle = '#8a5a3a'; ctx.lineWidth = 5 * scale; ctx.stroke();
+      line([[0.78, -1.05], [0.78, 0.65]], '#e8ecf7', 2);
+      line([[-0.15, -0.2], [0.95, -0.2]], '#f2ead8', 3);
+      poly([[0.95, -0.2], [0.7, -0.34], [0.7, -0.06]], '#ffffff');
+    }); break;
+    case 'mender': hero(() => { // staff with glowing cross
+      line([[0.62, 1.0], [0.62, -1.15]], '#8a5a3a', 5);
+      line([[0.62, -1.3], [0.62, -0.72]], '#b78cff', 7);
+      line([[0.38, -1.05], [0.86, -1.05]], '#b78cff', 7);
+      circ(0.62, -1.02, 0.1, '#ffffff');
+    }); break;
+    case 'husk': // shambling stitched corpse, button eyes, sewn mouth
+      poly([[-0.7, 1.05], [-0.78, -0.25], [-0.3, -0.85], [0.42, -0.78], [0.75, 0.05], [0.62, 1.05]], unit.color);
+      poly([[0.05, -0.8], [0.42, -0.78], [0.75, 0.05], [0.62, 1.05], [0.15, 1.05]], 'rgba(0,0,0,0.2)');
+      circ(-0.02, -0.42, 0.4, '#c9d4ae'); eyes(-0.02, -0.48, 0.16, '#0b0e18', 0.11);
+      line([[-0.24, -0.14], [0.22, -0.18]], '#3d4a2a', 3);
+      for (const dx of [-0.14, 0, 0.14]) line([[dx, -0.24], [dx, -0.06]], '#3d4a2a', 2);
+      line([[-0.72, 0.15], [-1.05, 0.6]], unit.color, 7);
+      line([[0.72, 0.2], [1.02, -0.25]], unit.color, 7);
+      break;
+    case 'brute': // horned ogre, jaw and tusks
+      poly([[-1.0, 1.05], [-0.95, -0.4], [-0.4, -0.85], [0.4, -0.85], [0.95, -0.4], [1.0, 1.05]], unit.color);
+      line([[-0.75, -0.72], [-1.25, -1.3]], '#f2ead8', 6);
+      line([[0.75, -0.72], [1.25, -1.3]], '#f2ead8', 6);
+      circ(0, -0.38, 0.44, '#c96a4a'); eyes(0, -0.5, 0.17, '#ffd23d', 0.1);
+      poly([[-0.34, -0.12], [0.34, -0.12], [0.24, 0.16], [-0.24, 0.16]], '#7a2d1d');
+      poly([[-0.26, 0.14], [-0.14, 0.14], [-0.2, -0.08]], '#ffffff');
+      poly([[0.14, 0.14], [0.26, 0.14], [0.2, -0.08]], '#ffffff');
+      line([[-0.55, 0.5], [0.55, 0.5]], '#3a2a18', 6);
+      break;
+    case 'spitter': // bloated acid sac, snout and dripping glob
+      circ(0, 0.35, 0.85, unit.color);
+      circ(0.25, 0.55, 0.45, 'rgba(216,255,176,0.75)');
+      poly([[-0.24, -0.3], [0, -1.2], [0.3, -0.28]], unit.color);
+      circ(0.02, -0.42, 0.3, '#8fe388'); eyes(0.02, -0.48, 0.13, '#0b0e18', 0.09);
+      circ(0.55, -0.25, 0.14, '#d8ffb0'); circ(0.68, 0.05, 0.09, '#d8ffb0');
+      break;
+    case 'shear': // pale reaper with giant scissors
+      poly([[-0.55, 1.05], [-0.42, -0.2], [0, -0.5], [0.42, -0.2], [0.55, 1.05]], '#39466e');
+      circ(0, -0.62, 0.4, '#e8ecf7'); eyes(0, -0.66, 0.15, '#c81e3a', 0.11);
+      line([[-0.12, -0.34], [0.12, -0.34]], '#39466e', 3);
+      line([[0.35, 0.35], [1.25, -0.85]], '#e8ecf7', 6);
+      line([[0.35, 0.35], [1.3, 0.45]], '#c9d2e8', 6);
+      circ(0.35, 0.35, 0.13, '#ffd23d');
+      ctx.beginPath(); ctx.arc(0.12 * s, 0.62 * s, 0.17 * s, 0, 7);
+      ctx.strokeStyle = '#ffd23d'; ctx.lineWidth = 3.5 * scale; ctx.stroke();
+      break;
+    case 'lancer': // helmeted rider figure with long lance and pennant
+      poly([[-0.5, 1.05], [-0.42, -0.15], [0.42, -0.15], [0.5, 1.05]], unit.color);
+      circ(0, -0.5, 0.38, '#e8ecf7');
+      poly([[-0.38, -0.62], [0, -1.2], [0.38, -0.62]], '#c9d2e8');
+      line([[0, -1.2], [0, -0.45]], '#ff5a5a', 5);
+      eyes(0, -0.48, 0.14);
+      line([[0.4, 0.9], [1.15, -1.35]], '#8a5a3a', 5);
+      poly([[1.15, -1.35], [0.82, -0.95], [1.3, -0.9]], '#ffffff');
+      poly([[1.02, -1.05], [0.55, -0.82], [1.08, -0.62]], '#ff5a5a');
+      break;
+    case 'warden': // tower shield knight, visor slit, crest
+      poly([[-0.85, -0.75], [0.85, -0.75], [0.85, 0.35], [0, 1.15], [-0.85, 0.35]], unit.color);
+      poly([[0, -0.75], [0.85, -0.75], [0.85, 0.35], [0, 1.15]], 'rgba(0,0,0,0.2)');
+      circ(0, -0.95, 0.34, '#c9d2e8');
+      line([[-0.2, -0.95], [0.2, -0.95]], '#0b0e18', 5);
+      line([[0, -1.45], [0, -1.05]], '#57b6ff', 6);
+      line([[0, -0.6], [0, 0.85]], '#e8ecf7', 4);
+      circ(0, 0.05, 0.17, '#f4c542');
+      break;
+    case 'skitter': // many legged pink horror, big eye
+      line([[-0.5, 0.45], [-1.25, 0.95]], unit.color, 5);
+      line([[-0.25, 0.6], [-0.75, 1.15]], unit.color, 5);
+      line([[0.5, 0.45], [1.25, 0.95]], unit.color, 5);
+      line([[0.25, 0.6], [0.75, 1.15]], unit.color, 5);
+      circ(0, 0.1, 0.68, unit.color);
+      circ(0, -0.05, 0.34, '#ffffff'); circ(0, -0.05, 0.17, '#0b0e18');
+      poly([[-0.3, 0.42], [-0.12, 0.42], [-0.21, 0.68]], '#ffffff');
+      poly([[0.12, 0.42], [0.3, 0.42], [0.21, 0.68]], '#ffffff');
+      break;
+    case 'matriarch': // crowned seam queen, needle arms, glowing core
+      poly([[-1.0, 1.05], [-0.85, -0.25], [-0.35, -0.55], [0.35, -0.55], [0.85, -0.25], [1.0, 1.05]], unit.color);
+      poly([[0, -0.55], [0.35, -0.55], [0.85, -0.25], [1.0, 1.05], [0.2, 1.05]], 'rgba(0,0,0,0.25)');
+      circ(0, -0.72, 0.42, '#e6d7ff'); eyes(0, -0.76, 0.16, '#5a1ea0', 0.11);
+      poly([[-0.45, -1.02], [-0.3, -1.5], [-0.12, -1.1], [0, -1.62], [0.12, -1.1], [0.3, -1.5], [0.45, -1.02]], '#ffd23d');
+      circ(0, 0.25, 0.3, '#ffd23d'); circ(0, 0.25, 0.15, '#ffffff');
+      line([[-0.8, 0.1], [-1.35, -0.7]], '#e8ecf7', 5);
+      line([[0.8, 0.1], [1.35, -0.7]], '#e8ecf7', 5);
+      break;
+    default:
+      poly([[-0.6, 1.0], [-0.5, -0.6], [0.5, -0.6], [0.6, 1.0]], unit.color);
+      circ(0, -0.75, 0.32, '#f2c9a0'); eyes(0, -0.75, 0.13);
   }
   ctx.restore();
 }
@@ -98,9 +184,26 @@ function drawBoard(ctx, state) {
     const t = terrainAt(state, x, y);
     const px = BOARD_X + x * TILE; const py = BOARD_Y + y * TILE;
     rect(ctx, px, py, TILE, TILE, t.color, 'rgba(10,12,22,0.55)');
+    // Checker light and deterministic ground texture: grass flecks, stone
+    // cracks and dust, so the board reads as a place, not flat squares.
+    if ((x + y) % 2 === 0) rect(ctx, px, py, TILE, TILE, 'rgba(255,255,255,0.045)');
+    let seed = (x * 73856093) ^ (y * 19349663) ^ 0x5eed;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 1.5;
+    for (let i = 0; i < 3; i++) {
+      const gx = px + 6 + rnd() * (TILE - 12); const gy = py + 8 + rnd() * (TILE - 14);
+      ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + 2, gy - 5 - rnd() * 4);
+      ctx.moveTo(gx + 4, gy); ctx.lineTo(gx + 7, gy - 4 - rnd() * 4); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.ellipse(px + 8 + rnd() * (TILE - 16), py + 8 + rnd() * (TILE - 16),
+        3 + rnd() * 5, 2 + rnd() * 3, rnd() * 3, 0, 7); ctx.fill();
+    }
     const ch = state.rows[y][x];
     ctx.save(); ctx.translate(px + TILE / 2, py + TILE / 2);
-    if (ch === 'f') { ctx.fillStyle = '#2f7d4a'; for (const [dx, dy] of [[-11, 6], [0, -7], [11, 6]]) {
+    if (ch === 'f') { ctx.fillStyle = '#5a3a22'; ctx.fillRect(-3, 6, 6, 12); ctx.fillStyle = '#2f7d4a'; for (const [dx, dy] of [[-11, 6], [0, -7], [11, 6]]) {
       ctx.beginPath(); ctx.moveTo(dx, dy - 13); ctx.lineTo(dx + 8, dy + 8); ctx.lineTo(dx - 8, dy + 8); ctx.fill(); } }
     if (ch === 'h') { ctx.strokeStyle = '#c9a85c'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(-15, 9); ctx.lineTo(0, -11); ctx.lineTo(15, 9); ctx.stroke(); }
@@ -242,7 +345,7 @@ function drawUnits(ctx, state, time) {
       text(ctx, '▼', px, py - 54, 15, P.gold, 'center', true);
     }
     drawUnitShape(ctx, unit, px, py + 2,
-      unit.kind === 'matriarch' ? 1.55 : unit.kind === 'brute' ? 1.3 : 1.18);
+      unit.kind === 'matriarch' ? 1.7 : unit.kind === 'brute' ? 1.45 : 1.34);
     const bw = 42;
     rect(ctx, px - bw / 2, py + 21, bw, 6, '#0b0e18');
     rect(ctx, px - bw / 2 + 1, py + 22, (bw - 2) * Math.max(0, unit.hp / unit.maxHp), 4,
